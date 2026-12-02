@@ -1,0 +1,8 @@
+{
+  "name": "Bentuk20 — Asisten Latihan Dumbel & Barbel 20KG",
+  "description": "Aplikasi jadwal latihan seluruh tubuh, asisten sesi langsung, kalkulator pelat beban set 20 kg, riset latihan berbasis EMG, dan laporan perkembangan bentuk tubuh.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
