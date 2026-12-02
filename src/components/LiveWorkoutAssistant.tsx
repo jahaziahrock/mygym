@@ -326,7 +326,7 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
           <div className="flex flex-col sm:flex-row gap-5 items-start">
             <ExerciseDiagram
               diagramKey={currentExercise.diagramKey}
-              className="w-full sm:w-44 h-32 shrink-0"
+              className="w-full sm:w-52 h-40 shrink-0"
             />
             <div className="flex-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-1">

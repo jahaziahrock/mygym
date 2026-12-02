@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Calendar, Clock, Dumbbell, Play } from "lucide-react";
+import { Calendar, ChevronDown, Clock, Dumbbell, Play } from "lucide-react";
 import {
   EquipmentMode,
   ExperienceLevel,
@@ -12,6 +12,7 @@ import { SPLIT_PROGRAMS } from "../data/programs";
 import { EXERCISE_MAP } from "../data/exercises";
 import { getSmartProgression } from "../utils/progression";
 import { solvePlateSetup } from "../utils/plateCalculator";
+import { ExerciseDiagram } from "./ExerciseDiagram";
 
 interface ScheduleViewProps {
   profile: UserProfile;
@@ -34,6 +35,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
     SPLIT_PROGRAMS.find((p) => p.id === profile.activeSplit) ?? SPLIT_PROGRAMS[0];
 
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(todayDayIndex);
+  const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const selectedDay =
     activeProgram.days.find((d) => d.dayIndex === selectedDayIndex) ??
     activeProgram.days[0];
@@ -216,47 +218,82 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               const rec = getSmartProgression(ex, logs, profile.level);
               const combo = solvePlateSetup(rec.recommendedWeightKg, ex.equipmentMode);
 
+              const rowKey = `${selectedDay.dayIndex}-${item.exerciseId}-${idx}`;
+              const isExpanded = expandedKey === rowKey;
+
               return (
-                <div
-                  key={`${item.exerciseId}-${idx}`}
-                  className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-                      <span className="font-mono-num font-semibold text-slate-700">
-                        0{idx + 1}.
-                      </span>
-                      <span>{ex.muscleGroup}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{modeBadgeText(ex.equipmentMode)}</span>
+                <div key={rowKey} className="py-4 space-y-3">
+                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        <span className="font-mono-num font-semibold text-slate-700">
+                          0{idx + 1}.
+                        </span>
+                        <span>{ex.muscleGroup}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{modeBadgeText(ex.equipmentMode)}</span>
+                      </div>
+                      <h4 className="text-base font-semibold text-slate-950">{ex.name}</h4>
+                      {item.note && (
+                        <p className="text-xs text-slate-600">{item.note}</p>
+                      )}
                     </div>
-                    <h4 className="text-base font-semibold text-slate-950">{ex.name}</h4>
-                    {item.note && (
-                      <p className="text-xs text-slate-600">{item.note}</p>
-                    )}
+
+                    <div className="grid grid-cols-3 sm:flex sm:items-center gap-4 sm:gap-6 text-xs shrink-0">
+                      <div>
+                        <p className="text-slate-400">Set × Rep</p>
+                        <p className="font-mono-num font-semibold text-slate-900 mt-0.5">
+                          {item.sets} × {item.repRange}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Tempo / Jeda</p>
+                        <p className="font-mono-num font-semibold text-slate-900 mt-0.5">
+                          {item.tempo} · {item.restSeconds}s
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-slate-400">Target Beban</p>
+                        <p className="font-mono-num font-semibold text-rose-600 mt-0.5">
+                          {combo.actualWeightKg} kg
+                        </p>
+                        <p className="text-[11px] text-slate-500">{combo.platesUsedSummary}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedKey(isExpanded ? null : rowKey)
+                        }
+                        className="col-span-3 sm:col-span-1 inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[36px] rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer whitespace-nowrap"
+                      >
+                        {isExpanded ? "Tutup Demo" : "Contoh Gerakan"}
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            isExpanded ? "rotate-180" : ""
+                          }`}
+                        />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-3 sm:flex sm:items-center gap-4 sm:gap-6 text-xs shrink-0">
-                    <div>
-                      <p className="text-slate-400">Set × Rep</p>
-                      <p className="font-mono-num font-semibold text-slate-900 mt-0.5">
-                        {item.sets} × {item.repRange}
-                      </p>
+                  {isExpanded && (
+                    <div className="pt-2 flex flex-col sm:flex-row gap-4 items-start bg-slate-50/70 border border-slate-200 rounded-xl p-4">
+                      <ExerciseDiagram
+                        diagramKey={ex.diagramKey}
+                        className="w-full sm:w-48 h-36 shrink-0 bg-white"
+                      />
+                      <div className="space-y-2 text-xs text-slate-600">
+                        <p className="font-semibold text-slate-900">
+                          Cara Melakukan {ex.name}:
+                        </p>
+                        <ol className="list-decimal list-inside space-y-1">
+                          {ex.cues.map((cue) => (
+                            <li key={cue}>{cue}</li>
+                          ))}
+                        </ol>
+                      </div>
                     </div>
-                    <div>
-                      <p className="text-slate-400">Tempo / Jeda</p>
-                      <p className="font-mono-num font-semibold text-slate-900 mt-0.5">
-                        {item.tempo} · {item.restSeconds}s
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-slate-400">Target Beban</p>
-                      <p className="font-mono-num font-semibold text-rose-600 mt-0.5">
-                        {combo.actualWeightKg} kg
-                      </p>
-                      <p className="text-[11px] text-slate-500">{combo.platesUsedSummary}</p>
-                    </div>
-                  </div>
+                  )}
                 </div>
               );
             })}

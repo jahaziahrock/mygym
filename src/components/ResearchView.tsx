@@ -283,7 +283,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
                     <div className="flex flex-col sm:flex-row gap-4">
                       <ExerciseDiagram
                         diagramKey={ex.diagramKey}
-                        className="w-full sm:w-36 h-28 shrink-0"
+                        className="w-full sm:w-44 h-36 shrink-0"
                       />
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500 mb-1">
