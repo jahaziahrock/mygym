@@ -15,6 +15,7 @@ interface ResearchViewProps {
   profile: UserProfile;
   logs: WorkoutSessionLog[];
   weeklyVolumeKg: number;
+  bodyWeightKg?: number;
 }
 
 const SUGGESTED_QUESTIONS = [
@@ -27,6 +28,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
   profile,
   logs,
   weeklyVolumeKg,
+  bodyWeightKg,
 }) => {
   const [selectedMuscle, setSelectedMuscle] = useState<string>("Semua");
   const [selectedMode, setSelectedMode] = useState<string>("Semua");
@@ -81,6 +83,7 @@ export const ResearchView: React.FC<ResearchViewProps> = ({
             level: profile.level,
             totalSessions: logs.length,
             weeklyVolumeKg,
+            bodyWeightKg,
             targetGoal: profile.targetGoal,
             recentExercises,
           },

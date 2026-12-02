@@ -20,7 +20,7 @@ interface OverviewViewProps {
   weeklyVolumeKg: number;
   sessionsThisWeek: number;
   onStartWorkout: (dayIndex: number) => void;
-  onNavigateTab: (tab: "schedule" | "research" | "reports") => void;
+  onNavigateTab: (tab: "schedule" | "research" | "reports" | "profile") => void;
   onUpdateLevel: (level: ExperienceLevel) => void;
 }
 
@@ -66,6 +66,8 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
         <div className="lg:col-span-7 bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 flex flex-col justify-between">
           <div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 mb-3">
+              <span className="font-medium text-slate-700">{profile.name}</span>
+              <span aria-hidden="true">·</span>
               <span>{todaySchedule.dayName}</span>
               <span aria-hidden="true">·</span>
               <span>{activeProgram.name}</span>
@@ -226,10 +228,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
           </p>
           <button
             type="button"
-            onClick={() => onNavigateTab("reports")}
+            onClick={() => onNavigateTab("profile")}
             className="text-xs text-rose-600 hover:text-rose-700 font-medium mt-1 cursor-pointer"
           >
-            Sesuaikan profil nutrisi →
+            Isi / ubah data diri →
           </button>
         </div>
       </section>

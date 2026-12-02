@@ -124,8 +124,10 @@ export interface BodyMeasurement {
   weightKg: number;
   waistCm?: number;
   chestCm?: number;
+  shoulderCm?: number;
   armCm?: number;
   thighCm?: number;
+  hipCm?: number;
   energyScore?: number; // 1-5
 }
 

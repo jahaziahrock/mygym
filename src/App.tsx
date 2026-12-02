@@ -6,6 +6,7 @@ import {
   Dumbbell,
   LayoutDashboard,
   Play,
+  User,
 } from "lucide-react";
 import {
   BodyMeasurement,
@@ -26,8 +27,9 @@ import { ScheduleView } from "./components/ScheduleView";
 import { LiveWorkoutAssistant } from "./components/LiveWorkoutAssistant";
 import { ResearchView } from "./components/ResearchView";
 import { ReportsView } from "./components/ReportsView";
+import { ProfileView } from "./components/ProfileView";
 
-type AppTab = "overview" | "schedule" | "assistant" | "research" | "reports";
+type AppTab = "overview" | "schedule" | "assistant" | "research" | "reports" | "profile";
 
 function loadJSON<T>(key: string, fallback: T): T {
   try {
@@ -147,12 +149,33 @@ export default function App() {
     setProfile((prev) => ({ ...prev, ...updates }));
   };
 
+  const handleSaveProfileAndMeasurement = (
+    updatedProfile: UserProfile,
+    newMeasurement: BodyMeasurement | null
+  ) => {
+    setProfile(updatedProfile);
+    if (newMeasurement) {
+      setMeasurements((prev) => [newMeasurement, ...prev]);
+    }
+    setBannerNotice(
+      newMeasurement
+        ? `Data diri ${updatedProfile.name} & ukuran (${newMeasurement.weightKg} kg) tersimpan.`
+        : `Data diri ${updatedProfile.name} berhasil diperbarui.`
+    );
+    window.setTimeout(() => setBannerNotice(null), 4000);
+  };
+
+  const handleDeleteMeasurement = (id: string) => {
+    setMeasurements((prev) => prev.filter((m) => m.id !== id));
+  };
+
   const navItems: { id: AppTab; label: string; icon: typeof LayoutDashboard }[] = [
     { id: "overview", label: "Ringkasan", icon: LayoutDashboard },
     { id: "schedule", label: "Jadwal", icon: Calendar },
     { id: "assistant", label: "Asisten", icon: Dumbbell },
     { id: "research", label: "Riset", icon: BookOpen },
     { id: "reports", label: "Laporan", icon: BarChart3 },
+    { id: "profile", label: "Data Diri", icon: User },
   ];
 
   return (
@@ -172,10 +195,10 @@ export default function App() {
             Bentuk20
           </a>
 
-          {/* Zona 2: 5 Nav links teks bersih */}
+          {/* Zona 2: Nav links teks bersih */}
           <nav
             aria-label="Navigasi utama"
-            className="hidden md:flex items-center gap-7 text-sm font-medium"
+            className="hidden md:flex items-center gap-5 lg:gap-7 text-sm font-medium"
           >
             {navItems.map((item) => {
               const isActive = activeTab === item.id;
@@ -296,6 +319,7 @@ export default function App() {
             profile={profile}
             logs={logs}
             weeklyVolumeKg={weeklyVolumeKg}
+            bodyWeightKg={measurements[0]?.weightKg}
           />
         )}
 
@@ -308,6 +332,15 @@ export default function App() {
             onUpdateNutritionProfile={handleUpdateNutritionProfile}
             onClearLogs={() => setConfirmClearOpen(true)}
             onStartTodayWorkout={() => handleStartWorkout(todayDayIndex)}
+          />
+        )}
+
+        {activeTab === "profile" && (
+          <ProfileView
+            profile={profile}
+            measurements={measurements}
+            onSaveProfileAndMeasurement={handleSaveProfileAndMeasurement}
+            onDeleteMeasurement={handleDeleteMeasurement}
           />
         )}
       </main>
@@ -323,7 +356,7 @@ export default function App() {
       {/* Mobile Bottom Tab Bar (< 15% tinggi viewport) */}
       <nav
         aria-label="Navigasi seluler"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-5 h-16"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 grid grid-cols-6 h-16"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -333,12 +366,12 @@ export default function App() {
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center justify-center min-h-[44px] text-[10px] font-medium transition-colors cursor-pointer ${
+              className={`flex flex-col items-center justify-center min-h-[44px] px-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
                 isActive ? "text-rose-600" : "text-slate-500"
               }`}
             >
-              <Icon className="w-5 h-5 mb-0.5" />
-              <span className="truncate max-w-[64px]">{item.label}</span>
+              <Icon className="w-4 h-4 mb-0.5" />
+              <span className="truncate max-w-[58px]">{item.label}</span>
             </button>
           );
         })}
