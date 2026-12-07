@@ -73,6 +73,10 @@ export const OverviewView: React.FC<OverviewViewProps> = ({
               <span>{activeProgram.name}</span>
               <span aria-hidden="true">·</span>
               <span>Level {profile.level}</span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num text-rose-600 font-medium">
+                Minggu {profile.mesocycleWeek}/6
+              </span>
             </div>
 
             <h1 className="text-3xl sm:text-4xl font-display font-bold text-slate-950 tracking-tight leading-tight mb-3">

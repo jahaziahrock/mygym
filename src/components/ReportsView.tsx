@@ -6,6 +6,7 @@ import {
   WorkoutSessionLog,
 } from "../types/training";
 import {
+  WEEKLY_VOLUME_TARGETS,
   calculateNutritionTargets,
   computeMuscleDistribution,
 } from "../utils/progression";
@@ -64,7 +65,12 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
   );
 
   const muscleStats = computeMuscleDistribution(logs);
-  const maxMuscleSets = Math.max(1, ...muscleStats.map((m) => m.sets));
+  const nowMs = Date.now();
+  const weeklyLogs = logs.filter(
+    (l) => nowMs - new Date(l.dateISO).getTime() <= 7 * 24 * 60 * 60 * 1000
+  );
+  const weeklyMuscleStats = computeMuscleDistribution(weeklyLogs);
+  const weeklyMap = new Map(weeklyMuscleStats.map((m) => [m.group, m.sets]));
 
   const totalVolumeAllTime = logs.reduce((sum, l) => sum + l.totalVolumeKg, 0);
   const recentChartLogs = [...logs].slice(0, 8).reverse();
@@ -262,31 +268,59 @@ export const ReportsView: React.FC<ReportsViewProps> = ({
           )}
         </div>
 
-        {/* Distribusi Keseimbangan Otot */}
+        {/* Distribusi Keseimbangan Otot & Target Volume Pro */}
         <div className="lg:col-span-5 bg-white border border-slate-200 rounded-2xl p-6">
           <h2 className="text-lg font-display font-bold text-slate-950 mb-1">
-            Keseimbangan Latihan Otot
+            Volume Mingguan vs Standar Atlet Pro
           </h2>
           <p className="text-xs text-slate-500 mb-5">
-            Memastikan otot dorong, tarik, bahu, kaki, dan core berkembang simetris.
+            Target mingguan (7 hari terakhir) mengacu pada zona hipertrofi efektif (MEV–MAV) per kelompok otot.
           </p>
 
           <div className="space-y-3.5">
             {muscleStats.map((m) => {
-              const pct = logs.length === 0 ? 0 : Math.round((m.sets / maxMuscleSets) * 100);
+              const weeklySets = weeklyMap.get(m.group) ?? 0;
+              const target = WEEKLY_VOLUME_TARGETS[m.group];
+              const pct = Math.min(100, Math.round((weeklySets / target.optimalSets) * 100));
+              const statusLabel =
+                weeklySets === 0
+                  ? "Belum ada set minggu ini"
+                  : weeklySets < target.minSets
+                  ? "Di bawah target minimum"
+                  : weeklySets <= target.optimalSets
+                  ? "Zona Optimal Pro"
+                  : "Volume Puncak";
+
               return (
                 <div key={m.group} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="font-medium text-slate-800">{m.group}</span>
-                    <span className="font-mono-num text-slate-500">
-                      {m.sets} set · {m.volumeKg.toLocaleString("id-ID")} kg
+                    <span className="font-mono-num text-slate-600">
+                      <span className="font-semibold text-slate-950">{weeklySets}</span> /{" "}
+                      {target.minSets}–{target.optimalSets} set/mgg
                     </span>
                   </div>
                   <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
                     <div
-                      className="h-full bg-slate-900 rounded-full transition-all"
+                      className={`h-full rounded-full transition-all ${
+                        weeklySets >= target.minSets ? "bg-emerald-600" : "bg-slate-900"
+                      }`}
                       style={{ width: `${pct}%` }}
                     />
+                  </div>
+                  <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    <span
+                      className={
+                        weeklySets >= target.minSets
+                          ? "text-emerald-700 font-medium"
+                          : "text-slate-500"
+                      }
+                    >
+                      {statusLabel}
+                    </span>
+                    <span className="font-mono-num">
+                      Total: {m.sets} set · {m.volumeKg.toLocaleString("id-ID")} kg
+                    </span>
                   </div>
                 </div>
               );

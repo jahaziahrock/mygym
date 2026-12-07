@@ -135,12 +135,25 @@ export function computeMuscleDistribution(logs: WorkoutSessionLog[]): {
   }));
 }
 
+export const WEEKLY_VOLUME_TARGETS: Record<
+  MuscleGroup,
+  { minSets: number; optimalSets: number }
+> = {
+  [MuscleGroup.CHEST]: { minSets: 10, optimalSets: 14 },
+  [MuscleGroup.BACK]: { minSets: 12, optimalSets: 16 },
+  [MuscleGroup.SHOULDERS]: { minSets: 10, optimalSets: 16 },
+  [MuscleGroup.LEGS]: { minSets: 10, optimalSets: 16 },
+  [MuscleGroup.ARMS]: { minSets: 8, optimalSets: 14 },
+  [MuscleGroup.CORE]: { minSets: 6, optimalSets: 10 },
+};
+
 export function getDefaultProfile(): UserProfile {
   const nutrition = calculateNutritionTargets(68, 170, 27, "male", 1.45, "recomp");
   return {
     name: "Atlet Rumah",
     level: ExperienceLevel.BEGINNER,
-    activeSplit: SplitId.UPPER_LOWER_4,
+    activeSplit: SplitId.PRO_V_TAPER_4,
+    mesocycleWeek: 1,
     heightCm: 170,
     age: 27,
     gender: "male",

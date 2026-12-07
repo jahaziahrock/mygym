@@ -8,7 +8,7 @@ import {
   UserProfile,
   WorkoutSessionLog,
 } from "../types/training";
-import { SPLIT_PROGRAMS } from "../data/programs";
+import { MESOCYCLE_WEEKS, SPLIT_PROGRAMS } from "../data/programs";
 import { EXERCISE_MAP } from "../data/exercises";
 import { getSmartProgression } from "../utils/progression";
 import { solvePlateSetup } from "../utils/plateCalculator";
@@ -20,6 +20,7 @@ interface ScheduleViewProps {
   todayDayIndex: number;
   onSelectSplit: (splitId: SplitId) => void;
   onUpdateLevel: (level: ExperienceLevel) => void;
+  onUpdateMesocycleWeek: (week: number) => void;
   onStartWorkout: (dayIndex: number) => void;
 }
 
@@ -29,10 +30,15 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   todayDayIndex,
   onSelectSplit,
   onUpdateLevel,
+  onUpdateMesocycleWeek,
   onStartWorkout,
 }) => {
   const activeProgram: SplitProgram =
     SPLIT_PROGRAMS.find((p) => p.id === profile.activeSplit) ?? SPLIT_PROGRAMS[0];
+
+  const activeMeso =
+    MESOCYCLE_WEEKS.find((m) => m.week === profile.mesocycleWeek) ??
+    MESOCYCLE_WEEKS[0];
 
   const [selectedDayIndex, setSelectedDayIndex] = useState<number>(todayDayIndex);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
@@ -50,14 +56,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
   return (
     <div className="space-y-8">
       {/* Header & Pemilih Program Split */}
-      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-6">
+      <div className="bg-white border border-slate-200 rounded-2xl p-6 sm:p-8 space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div>
             <h1 className="text-2xl sm:text-3xl font-display font-bold text-slate-950">
-              Jadwal Latihan Seluruh Tubuh
+              Jadwal &amp; Periodisasi Latihan Pro
             </h1>
             <p className="text-sm text-slate-600 mt-1">
-              Pilih pola jadwal mingguan yang paling cocok dengan waktu luang Anda. Semua gerakan dioptimalkan untuk set dumbel &amp; barbel 20 kg.
+              Pilih pola jadwal mingguan dan minggu Mesocycle 6-tahap yang dioptimalkan untuk set dumbel &amp; barbel 20 kg.
             </p>
           </div>
 
@@ -82,8 +88,8 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
           </div>
         </div>
 
-        {/* 3 Pilihan Program */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* 4 Pilihan Program */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           {SPLIT_PROGRAMS.map((prog) => {
             const isSelected = prog.id === profile.activeSplit;
             return (
@@ -126,6 +132,48 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               </button>
             );
           })}
+        </div>
+
+        {/* Selector Minggu Mesocycle (1-6) */}
+        <div className="pt-5 border-t border-slate-200 space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-display font-bold text-slate-950">
+                Periodisasi 6 Minggu (RP Strength &amp; Atlet Pro)
+              </h2>
+              <p className="text-xs text-slate-600 mt-0.5">
+                {activeMeso.label}: <span className="font-semibold text-slate-900">{activeMeso.phase}</span> · Target RIR{" "}
+                <span className="font-mono-num font-semibold text-rose-600">{activeMeso.targetRir}</span> — {activeMeso.summary}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {MESOCYCLE_WEEKS.map((m) => {
+              const isCurrent = m.week === profile.mesocycleWeek;
+              return (
+                <button
+                  key={m.week}
+                  type="button"
+                  onClick={() => onUpdateMesocycleWeek(m.week)}
+                  className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-left transition-colors cursor-pointer ${
+                    isCurrent
+                      ? "bg-rose-600 text-white border-rose-600"
+                      : "bg-slate-50 hover:bg-slate-100 text-slate-800 border-slate-200"
+                  }`}
+                >
+                  <div className="text-xs font-semibold whitespace-nowrap">{m.label}</div>
+                  <div
+                    className={`text-[11px] font-mono-num mt-0.5 whitespace-nowrap ${
+                      isCurrent ? "text-rose-100" : "text-slate-500"
+                    }`}
+                  >
+                    RIR {m.targetRir} {m.week === 6 ? "· Deload" : ""}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -183,11 +231,20 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                 <Clock className="w-3.5 h-3.5" />
                 ~{selectedDay.estimatedMinutes} menit
               </span>
+              <span aria-hidden="true">·</span>
+              <span className="font-mono-num text-rose-600 font-medium">
+                {activeMeso.label} (Target RIR {activeMeso.targetRir})
+              </span>
             </div>
             <h3 className="text-xl font-display font-bold text-slate-950">
               {selectedDay.title}
             </h3>
             <p className="text-sm text-slate-600 mt-1">{selectedDay.focus}</p>
+            {profile.mesocycleWeek === 6 && !selectedDay.isRestDay && (
+              <p className="text-xs text-amber-700 font-medium mt-1.5">
+                Fase Deload: kurangi 1 set per gerakan dan berhenti di RIR 3 untuk pemulihan sendi &amp; sistem saraf.
+              </p>
+            )}
           </div>
 
           <button
@@ -217,6 +274,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
               if (!ex) return null;
               const rec = getSmartProgression(ex, logs, profile.level);
               const combo = solvePlateSetup(rec.recommendedWeightKg, ex.equipmentMode);
+              const effectiveMethod = item.intensityMethod ?? ex.intensityMethodDefault;
+              const effectiveSets =
+                profile.mesocycleWeek === 6 ? Math.max(1, item.sets - 1) : item.sets;
 
               const rowKey = `${selectedDay.dayIndex}-${item.exerciseId}-${idx}`;
               const isExpanded = expandedKey === rowKey;
@@ -232,6 +292,14 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         <span>{ex.muscleGroup}</span>
                         <span aria-hidden="true">·</span>
                         <span>{modeBadgeText(ex.equipmentMode)}</span>
+                        {effectiveMethod !== "Standar" && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-semibold text-rose-600">
+                              {effectiveMethod}
+                            </span>
+                          </>
+                        )}
                       </div>
                       <h4 className="text-base font-semibold text-slate-950">{ex.name}</h4>
                       {item.note && (
@@ -243,7 +311,7 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                       <div>
                         <p className="text-slate-400">Set × Rep</p>
                         <p className="font-mono-num font-semibold text-slate-900 mt-0.5">
-                          {item.sets} × {item.repRange}
+                          {effectiveSets} × {item.repRange}
                         </p>
                       </div>
                       <div>
@@ -283,6 +351,9 @@ export const ScheduleView: React.FC<ScheduleViewProps> = ({
                         className="w-full sm:w-48 h-36 shrink-0 bg-white"
                       />
                       <div className="space-y-2 text-xs text-slate-600">
+                        <p className="text-[11px] text-slate-500">
+                          Referensi Riset: <span className="font-medium text-slate-800">{ex.athleteSource}</span>
+                        </p>
                         <p className="font-semibold text-slate-900">
                           Cara Melakukan {ex.name}:
                         </p>

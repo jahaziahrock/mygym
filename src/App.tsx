@@ -43,9 +43,20 @@ function loadJSON<T>(key: string, fallback: T): T {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
-  const [profile, setProfile] = useState<UserProfile>(() =>
-    loadJSON<UserProfile>(STORAGE_KEYS.PROFILE, getDefaultProfile())
-  );
+  const [profile, setProfile] = useState<UserProfile>(() => {
+    const def = getDefaultProfile();
+    const loaded = loadJSON<Partial<UserProfile>>(STORAGE_KEYS.PROFILE, def);
+    const merged = { ...def, ...loaded };
+    const validSplit = SPLIT_PROGRAMS.some((p) => p.id === merged.activeSplit)
+      ? merged.activeSplit
+      : def.activeSplit;
+    const clampedWeek = Math.min(6, Math.max(1, Number(merged.mesocycleWeek) || 1));
+    return {
+      ...merged,
+      activeSplit: validSplit,
+      mesocycleWeek: clampedWeek,
+    };
+  });
   const [logs, setLogs] = useState<WorkoutSessionLog[]>(() =>
     loadJSON<WorkoutSessionLog[]>(STORAGE_KEYS.LOGS, [])
   );
@@ -137,6 +148,13 @@ export default function App() {
 
   const handleSelectSplit = (activeSplit: SplitId) => {
     setProfile((prev) => ({ ...prev, activeSplit }));
+  };
+
+  const handleUpdateMesocycleWeek = (week: number) => {
+    setProfile((prev) => ({
+      ...prev,
+      mesocycleWeek: Math.min(6, Math.max(1, week)),
+    }));
   };
 
   const handleAddMeasurement = (m: BodyMeasurement) => {
@@ -299,6 +317,7 @@ export default function App() {
             todayDayIndex={todayDayIndex}
             onSelectSplit={handleSelectSplit}
             onUpdateLevel={handleUpdateLevel}
+            onUpdateMesocycleWeek={handleUpdateMesocycleWeek}
             onStartWorkout={handleStartWorkout}
           />
         )}
@@ -308,6 +327,7 @@ export default function App() {
             day={sessionSchedule}
             splitId={profile.activeSplit}
             level={profile.level}
+            mesocycleWeek={profile.mesocycleWeek}
             previousLogs={logs}
             onFinishSession={handleFinishSession}
             onCancel={() => setActiveTab("overview")}

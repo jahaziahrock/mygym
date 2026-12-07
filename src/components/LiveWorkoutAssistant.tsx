@@ -20,6 +20,7 @@ import {
   WorkoutSessionLog,
 } from "../types/training";
 import { EXERCISE_MAP, EXERCISES } from "../data/exercises";
+import { MESOCYCLE_WEEKS } from "../data/programs";
 import { getAllAchievableOptions, solvePlateSetup } from "../utils/plateCalculator";
 import { getSmartProgression } from "../utils/progression";
 import { PlateRackVisualizer } from "./PlateRackVisualizer";
@@ -29,6 +30,7 @@ interface LiveWorkoutAssistantProps {
   day: ScheduleDay;
   splitId: SplitId;
   level: ExperienceLevel;
+  mesocycleWeek: number;
   previousLogs: WorkoutSessionLog[];
   onFinishSession: (log: WorkoutSessionLog) => void;
   onCancel: () => void;
@@ -58,19 +60,26 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
   day,
   splitId,
   level,
+  mesocycleWeek,
   previousLogs,
   onFinishSession,
   onCancel,
 }) => {
+  const activeMeso =
+    MESOCYCLE_WEEKS.find((m) => m.week === mesocycleWeek) ?? MESOCYCLE_WEEKS[0];
+
   // Jika dibuka pada hari istirahat, sediakan sesi Full-Body Ringan opsional
   const sessionPlan = day.isRestDay
     ? [
         { exerciseId: "db_goblet_squat", sets: 2, repRange: "12–15", restSeconds: 75, tempo: "3-1-1-0" },
-        { exerciseId: "db_floor_press", sets: 2, repRange: "12–15", restSeconds: 75, tempo: "3-1-1-0" },
+        { exerciseId: "bw_deficit_pushup", sets: 2, repRange: "10–15", restSeconds: 75, tempo: "3-1-1-0" },
         { exerciseId: "db_single_arm_row", sets: 2, repRange: "12 / sisi", restSeconds: 60, tempo: "2-1-3-1" },
         { exerciseId: "db_weighted_dead_bug", sets: 2, repRange: "10 / sisi", restSeconds: 60, tempo: "3-1-1-0" },
       ]
-    : day.exercises;
+    : day.exercises.map((item) => ({
+        ...item,
+        sets: mesocycleWeek === 6 ? Math.max(1, item.sets - 1) : item.sets,
+      }));
 
   const [activeIdx, setActiveIdx] = useState<number>(0);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
@@ -83,14 +92,16 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
   const currentPlanItem = sessionPlan[activeIdx];
   const currentExercise =
     EXERCISE_MAP.get(currentPlanItem?.exerciseId ?? "") ?? EXERCISES[0];
+  const currentIntensityMethod =
+    currentPlanItem?.intensityMethod ?? currentExercise.intensityMethodDefault;
   const progression = getSmartProgression(currentExercise, previousLogs, level);
 
   const [loggedByExercise, setLoggedByExercise] = useState<Record<string, LoggedSet[]>>({});
   const [inputWeight, setInputWeight] = useState<number>(progression.recommendedWeightKg);
   const [inputReps, setInputReps] = useState<number>(12);
-  const [inputRir, setInputRir] = useState<number>(2);
+  const [inputRir, setInputRir] = useState<number>(activeMeso.targetRir);
 
-  // Sync inputWeight saat berpindah gerakan
+  // Sync inputWeight & target RIR saat berpindah gerakan
   useEffect(() => {
     const ex = EXERCISE_MAP.get(sessionPlan[activeIdx]?.exerciseId ?? "") ?? EXERCISES[0];
     const rec = getSmartProgression(ex, previousLogs, level);
@@ -104,9 +115,9 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
       setInputWeight(rec.recommendedWeightKg);
       const nums = ex.repRange.match(/\d+/g)?.map(Number) ?? [10, 12];
       setInputReps(nums[0] ?? 10);
-      setInputRir(2);
+      setInputRir(activeMeso.targetRir);
     }
-  }, [activeIdx]);
+  }, [activeIdx, activeMeso.targetRir]);
 
   // Timer sesi total
   useEffect(() => {
@@ -137,7 +148,7 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
   const activePlateCombo = solvePlateSetup(inputWeight, currentExercise.equipmentMode);
   const currentSets = loggedByExercise[currentExercise.id] ?? [];
 
-  const handleLogSet = () => {
+  const handleLogSet = (customRestSeconds?: number) => {
     const newSet: LoggedSet = {
       setNumber: currentSets.length + 1,
       weightKg: activePlateCombo.actualWeightKg,
@@ -151,7 +162,9 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
       [currentExercise.id]: [...(prev[currentExercise.id] ?? []), newSet],
     }));
 
-    setRestRemaining(currentPlanItem?.restSeconds ?? currentExercise.restSeconds);
+    setRestRemaining(
+      customRestSeconds ?? currentPlanItem?.restSeconds ?? currentExercise.restSeconds
+    );
     setRestPaused(false);
   };
 
@@ -222,11 +235,15 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
       {/* Toolbar Asisten Sesi */}
       <div className="bg-slate-950 text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
             <span>Asisten Latihan Langsung</span>
             <span aria-hidden="true">·</span>
             <span className="font-mono-num text-rose-400">
               {totalSetsCompleted} / {totalTargetSets} set selesai
+            </span>
+            <span aria-hidden="true">·</span>
+            <span className="font-mono-num text-slate-300">
+              {activeMeso.label}: {activeMeso.phase} (Target RIR {activeMeso.targetRir})
             </span>
           </div>
           <h1 className="text-lg sm:text-xl font-display font-bold">
@@ -339,10 +356,21 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
                 <span className="font-mono-num">
                   Target {currentPlanItem?.sets ?? 3} × {currentPlanItem?.repRange}
                 </span>
+                {currentIntensityMethod !== "Standar" && (
+                  <>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-semibold text-rose-600">
+                      Metode: {currentIntensityMethod}
+                    </span>
+                  </>
+                )}
               </div>
               <h2 className="text-xl sm:text-2xl font-display font-bold text-slate-950">
                 {currentExercise.name}
               </h2>
+              <p className="text-[11px] text-slate-500 mt-0.5">
+                Rujukan Pro: {currentExercise.athleteSource}
+              </p>
               <p className="text-xs text-slate-600 mt-1.5 leading-relaxed">
                 {currentExercise.scienceNote}
               </p>
@@ -350,9 +378,15 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
           </div>
 
           {/* Rekomendasi Progresi Cerdas */}
-          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700">
-            <span className="font-semibold text-slate-950">Saran Pelatih Hari Ini: </span>
-            {progression.reason}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 text-xs text-slate-700 space-y-1">
+            <div>
+              <span className="font-semibold text-slate-950">Saran Pelatih Hari Ini: </span>
+              {progression.reason}
+            </div>
+            <div className="text-slate-600">
+              <span className="font-semibold text-slate-800">Strategi Set Akhir: </span>
+              {currentExercise.overloadStrategy}
+            </div>
           </div>
 
           {/* Teknik Eksekusi & Tempo */}
@@ -457,14 +491,23 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <button
                 type="button"
-                onClick={handleLogSet}
+                onClick={() => handleLogSet()}
                 className="flex-1 min-w-[200px] min-h-[46px] px-5 py-3 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                Selesai Set {currentSets.length + 1} &amp; Mulai Istirahat
+                Selesai Set {currentSets.length + 1} &amp; Istirahat
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleLogSet(15)}
+                className="min-h-[46px] px-4 py-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-mono-num font-semibold flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+              >
+                <Timer className="w-3.5 h-3.5" />
+                15s Myo-Reps
               </button>
 
               {activeIdx < sessionPlan.length - 1 && (
