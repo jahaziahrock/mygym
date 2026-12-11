@@ -28,6 +28,7 @@ import { LiveWorkoutAssistant } from "./components/LiveWorkoutAssistant";
 import { ResearchView } from "./components/ResearchView";
 import { ReportsView } from "./components/ReportsView";
 import { ProfileView } from "./components/ProfileView";
+import { unlockAudio } from "./utils/sound";
 
 type AppTab = "overview" | "schedule" | "assistant" | "research" | "reports" | "profile";
 
@@ -69,6 +70,7 @@ export default function App() {
 
   const todayDayIndex = getTodayDayIndex();
   const [sessionDayIndex, setSessionDayIndex] = useState<number>(todayDayIndex);
+  const [assistantSessionKey, setAssistantSessionKey] = useState<number>(1);
   const [bannerNotice, setBannerNotice] = useState<string | null>(null);
   const [confirmClearOpen, setConfirmClearOpen] = useState<boolean>(false);
 
@@ -127,7 +129,9 @@ export default function App() {
   }, [logs]);
 
   const handleStartWorkout = (dayIndex: number) => {
+    unlockAudio();
     setSessionDayIndex(dayIndex);
+    setAssistantSessionKey((prev) => prev + 1);
     setActiveTab("assistant");
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -224,7 +228,13 @@ export default function App() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => setActiveTab(item.id)}
+                  onClick={() => {
+                    if (item.id === "assistant") {
+                      unlockAudio();
+                      setAssistantSessionKey((prev) => prev + 1);
+                    }
+                    setActiveTab(item.id);
+                  }}
                   className={`py-1.5 border-b-2 transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     isActive
                       ? "border-rose-600 text-slate-950 font-semibold"
@@ -324,6 +334,7 @@ export default function App() {
 
         {activeTab === "assistant" && (
           <LiveWorkoutAssistant
+            key={assistantSessionKey}
             day={sessionSchedule}
             splitId={profile.activeSplit}
             level={profile.level}
@@ -385,7 +396,13 @@ export default function App() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setActiveTab(item.id)}
+              onClick={() => {
+                if (item.id === "assistant") {
+                  unlockAudio();
+                  setAssistantSessionKey((prev) => prev + 1);
+                }
+                setActiveTab(item.id);
+              }}
               className={`flex flex-col items-center justify-center min-h-[44px] px-0.5 text-[10px] font-medium transition-colors cursor-pointer ${
                 isActive ? "text-rose-600" : "text-slate-500"
               }`}

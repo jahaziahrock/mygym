@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from "react";
 import {
   Check,
   ChevronRight,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Plus,
@@ -10,6 +12,7 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   EquipmentMode,
   ExperienceLevel,
@@ -23,6 +26,7 @@ import { EXERCISE_MAP, EXERCISES } from "../data/exercises";
 import { MESOCYCLE_WEEKS } from "../data/programs";
 import { getAllAchievableOptions, solvePlateSetup } from "../utils/plateCalculator";
 import { getSmartProgression } from "../utils/progression";
+import { playCueTone, unlockAudio } from "../utils/sound";
 import { PlateRackVisualizer } from "./PlateRackVisualizer";
 import { ExerciseDiagram } from "./ExerciseDiagram";
 
@@ -34,26 +38,6 @@ interface LiveWorkoutAssistantProps {
   previousLogs: WorkoutSessionLog[];
   onFinishSession: (log: WorkoutSessionLog) => void;
   onCancel: () => void;
-}
-
-function playBeep() {
-  try {
-    const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start();
-    osc.stop(ctx.currentTime + 0.36);
-  } catch {
-    // Abaikan jika audio diblokir browser
-  }
 }
 
 export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
@@ -81,9 +65,14 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
         sets: mesocycleWeek === 6 ? Math.max(1, item.sets - 1) : item.sets,
       }));
 
+  const prefersReducedMotion = useReducedMotion();
   const [activeIdx, setActiveIdx] = useState<number>(0);
+  const [prepCountdown, setPrepCountdown] = useState<number | null>(5);
+  const [prepTotalSeconds, setPrepTotalSeconds] = useState<number>(5);
   const [elapsedSec, setElapsedSec] = useState<number>(0);
   const [restRemaining, setRestRemaining] = useState<number>(0);
+  const [restTotalSeconds, setRestTotalSeconds] = useState<number>(90);
+  const [restModalOpen, setRestModalOpen] = useState<boolean>(true);
   const [restPaused, setRestPaused] = useState<boolean>(false);
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [sessionNotes, setSessionNotes] = useState<string>("");
@@ -119,13 +108,38 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
     }
   }, [activeIdx, activeMeso.targetRir]);
 
-  // Timer sesi total
+  // Countdown persiapan sebelum latihan dimulai (5 -> 4 -> 3 -> 2 -> 1 -> MULAI!)
   useEffect(() => {
+    if (prepCountdown === null) return;
+
+    if (soundEnabled) {
+      if (prepCountdown === 3 || prepCountdown === 2 || prepCountdown === 1) {
+        void playCueTone("tick");
+      } else if (prepCountdown === 0) {
+        void playCueTone("go");
+      }
+    }
+
+    const delayMs = prepCountdown === 0 ? 750 : 1000;
+    const timer = window.setTimeout(() => {
+      setPrepCountdown((prev) => {
+        if (prev === null) return null;
+        if (prev <= 0) return null;
+        return prev - 1;
+      });
+    }, delayMs);
+
+    return () => window.clearTimeout(timer);
+  }, [prepCountdown, soundEnabled]);
+
+  // Timer sesi total (aktif setelah countdown persiapan selesai)
+  useEffect(() => {
+    if (prepCountdown !== null) return;
     const timer = window.setInterval(() => {
       setElapsedSec((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [prepCountdown]);
 
   // Timer istirahat
   const prevRestRef = useRef<number>(0);
@@ -138,8 +152,15 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
   }, [restRemaining, restPaused]);
 
   useEffect(() => {
-    if (prevRestRef.current > 0 && restRemaining === 0 && soundEnabled) {
-      playBeep();
+    if (soundEnabled) {
+      if (
+        prevRestRef.current > restRemaining &&
+        (restRemaining === 3 || restRemaining === 2 || restRemaining === 1)
+      ) {
+        void playCueTone("tick");
+      } else if (prevRestRef.current > 0 && restRemaining === 0) {
+        void playCueTone("rest_done");
+      }
     }
     prevRestRef.current = restRemaining;
   }, [restRemaining, soundEnabled]);
@@ -149,6 +170,11 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
   const currentSets = loggedByExercise[currentExercise.id] ?? [];
 
   const handleLogSet = (customRestSeconds?: number) => {
+    unlockAudio();
+    if (soundEnabled) {
+      void playCueTone("set_logged");
+    }
+
     const newSet: LoggedSet = {
       setNumber: currentSets.length + 1,
       weightKg: activePlateCombo.actualWeightKg,
@@ -162,10 +188,37 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
       [currentExercise.id]: [...(prev[currentExercise.id] ?? []), newSet],
     }));
 
-    setRestRemaining(
-      customRestSeconds ?? currentPlanItem?.restSeconds ?? currentExercise.restSeconds
-    );
+    const nextRest =
+      customRestSeconds ?? currentPlanItem?.restSeconds ?? currentExercise.restSeconds;
+    setRestTotalSeconds(nextRest);
+    setRestRemaining(nextRest);
+    setRestModalOpen(true);
     setRestPaused(false);
+  };
+
+  const handleAdjustRest = (delta: number) => {
+    unlockAudio();
+    setRestRemaining((prev) => {
+      const updated = Math.max(0, prev + delta);
+      if (updated > restTotalSeconds) {
+        setRestTotalSeconds(updated);
+      }
+      return updated;
+    });
+  };
+
+  const handleStartNow = () => {
+    unlockAudio();
+    if (soundEnabled) {
+      void playCueTone("go");
+    }
+    setPrepCountdown(null);
+  };
+
+  const handleTestSound = () => {
+    unlockAudio();
+    setSoundEnabled(true);
+    void playCueTone("rest_done");
   };
 
   const totalSetsCompleted = Object.values(loggedByExercise).reduce(
@@ -230,8 +283,324 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
     return "3+ (Masih Ringan)";
   };
 
+  const prepRingRadius = 64;
+  const prepRingCircumference = 2 * Math.PI * prepRingRadius;
+  const prepProgress =
+    prepCountdown === null
+      ? 1
+      : prepCountdown === 0
+      ? 1
+      : Math.max(0, Math.min(1, prepCountdown / Math.max(1, prepTotalSeconds)));
+  const prepDashOffset = prepRingCircumference * (1 - prepProgress);
+
+  const restRingRadius = 70;
+  const restRingCircumference = 2 * Math.PI * restRingRadius;
+  const restProgress =
+    restTotalSeconds > 0
+      ? Math.max(0, Math.min(1, restRemaining / restTotalSeconds))
+      : 0;
+  const restDashOffset = restRingCircumference * (1 - restProgress);
+
   return (
     <div className="space-y-6">
+      {/* Overlay Animasi Countdown Siap-Siap Sebelum Mulai Latihan */}
+      <AnimatePresence>
+        {prepCountdown !== null && (
+          <motion.div
+            key="prep-countdown-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0.05 : 0.2 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Hitung mundur persiapan latihan"
+            className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96 }}
+              transition={{ duration: 0.2 }}
+              className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 text-center shadow-2xl space-y-6"
+            >
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-rose-600">
+                  Persiapan Sesi Latihan
+                </p>
+                <h2 className="text-xl font-display font-bold text-slate-950">
+                  {day.isRestDay ? "Sesi Mobilitas & Penguatan Ringan" : day.title}
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Siapkan posisi tubuh, napas, dan rakitan pelat untuk gerakan pertama.
+                </p>
+              </div>
+
+              {/* Lingkaran Animasi Countdown */}
+              <div className="relative w-44 h-44 mx-auto flex items-center justify-center">
+                <svg
+                  viewBox="0 0 160 160"
+                  className="w-full h-full -rotate-90"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r={prepRingRadius}
+                    fill="none"
+                    stroke="#F1F5F9"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r={prepRingRadius}
+                    fill="none"
+                    stroke={prepCountdown === 0 ? "#059669" : "#E11D48"}
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    strokeDasharray={prepRingCircumference}
+                    strokeDashoffset={prepDashOffset}
+                    style={{
+                      transition: prefersReducedMotion
+                        ? "none"
+                        : "stroke-dashoffset 0.9s linear, stroke 0.2s ease",
+                    }}
+                  />
+                </svg>
+
+                <motion.div
+                  key={prepCountdown}
+                  initial={
+                    prefersReducedMotion ? { opacity: 0 } : { opacity: 0.4, scale: 1.2 }
+                  }
+                  animate={
+                    prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1 }
+                  }
+                  transition={{ duration: 0.28, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute inset-0 flex flex-col items-center justify-center"
+                >
+                  <span
+                    className={`font-mono-num font-bold tracking-tight ${
+                      prepCountdown === 0
+                        ? "text-3xl text-emerald-600"
+                        : "text-6xl text-slate-950"
+                    }`}
+                  >
+                    {prepCountdown === 0 ? "MULAI" : prepCountdown}
+                  </span>
+                  <span className="text-xs text-slate-500 mt-1">
+                    {prepCountdown === 0 ? "Set pertama siap" : "detik lagi"}
+                  </span>
+                </motion.div>
+              </div>
+
+              {/* Info Gerakan Pertama & Pelat */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-left space-y-1">
+                <p className="text-[11px] font-medium text-slate-500">
+                  Gerakan Pertama · Target {currentPlanItem?.sets ?? 3} × {currentPlanItem?.repRange}
+                </p>
+                <p className="text-sm font-display font-bold text-slate-950">
+                  {currentExercise.name}
+                </p>
+                <p className="text-xs font-mono-num text-rose-600 font-semibold">
+                  {activePlateCombo.actualWeightKg} kg · {activePlateCombo.platesUsedSummary}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    setPrepCountdown((prev) => {
+                      const next = (prev ?? 0) + 5;
+                      setPrepTotalSeconds((t) => Math.max(t, next));
+                      return next;
+                    });
+                  }}
+                  className="px-4 py-3 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-mono-num font-semibold text-slate-800 cursor-pointer whitespace-nowrap"
+                >
+                  +5 Detik
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartNow}
+                  className="flex-1 px-5 py-3 min-h-[44px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold cursor-pointer whitespace-nowrap"
+                >
+                  Mulai Sekarang
+                </button>
+                <button
+                  type="button"
+                  onClick={onCancel}
+                  className="px-4 py-3 min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-600 cursor-pointer whitespace-nowrap"
+                >
+                  Batal
+                </button>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Popup Modal Countdown Istirahat Antar Set (Tampil Langsung di Layar Utama) */}
+      <AnimatePresence>
+        {restRemaining > 0 && restModalOpen && (
+          <motion.div
+            key="rest-popup-overlay"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: prefersReducedMotion ? 0.05 : 0.18 }}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Countdown istirahat antar set"
+            className="fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4"
+          >
+            <motion.div
+              initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, scale: 1, y: 0 }}
+              exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, scale: 0.96, y: 8 }}
+              transition={{ duration: 0.2 }}
+              className="w-full max-w-md bg-white border border-slate-200 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-medium text-rose-600">
+                    Istirahat Antar Set
+                  </p>
+                  <h2 className="text-lg font-display font-bold text-slate-950">
+                    Siapkan Napas &amp; Set Berikutnya
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRestModalOpen(false)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Minimize2 className="w-3.5 h-3.5" />
+                  Perkecil
+                </button>
+              </div>
+
+              {/* Ring Countdown Utama */}
+              <div className="relative w-44 h-44 mx-auto flex items-center justify-center">
+                <svg
+                  viewBox="0 0 160 160"
+                  className="w-full h-full -rotate-90"
+                  aria-hidden="true"
+                >
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r={restRingRadius}
+                    fill="none"
+                    stroke="#F1F5F9"
+                    strokeWidth="10"
+                  />
+                  <circle
+                    cx="80"
+                    cy="80"
+                    r={restRingRadius}
+                    fill="none"
+                    stroke={restRemaining <= 3 ? "#E11D48" : "#0F172A"}
+                    strokeWidth="10"
+                    strokeLinecap="round"
+                    strokeDasharray={restRingCircumference}
+                    strokeDashoffset={restDashOffset}
+                    style={{
+                      transition: prefersReducedMotion
+                        ? "none"
+                        : "stroke-dashoffset 0.85s linear, stroke 0.2s ease",
+                    }}
+                  />
+                </svg>
+
+                <div className="absolute inset-0 flex flex-col items-center justify-center">
+                  <span
+                    className={`text-4xl font-mono-num font-bold tracking-tight ${
+                      restRemaining <= 3 ? "text-rose-600" : "text-slate-950"
+                    }`}
+                  >
+                    {formatTime(restRemaining)}
+                  </span>
+                  <span className="text-[11px] text-slate-500 mt-1 font-mono-num">
+                    {restPaused ? "Timer Dijeda" : `Set ${currentSets.length} selesai`}
+                  </span>
+                </div>
+              </div>
+
+              {/* Info Target Berikutnya */}
+              <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3.5 text-xs space-y-1">
+                <div className="flex items-center justify-between text-slate-500">
+                  <span>Gerakan Aktif</span>
+                  <span className="font-mono-num">
+                    {currentSets.length} / {currentPlanItem?.sets ?? 3} set
+                  </span>
+                </div>
+                <p className="font-semibold text-slate-950">{currentExercise.name}</p>
+                <p className="font-mono-num text-rose-600 font-medium">
+                  {activePlateCombo.actualWeightKg} kg · {activePlateCombo.platesUsedSummary}
+                </p>
+              </div>
+
+              {/* Kontrol Timer */}
+              <div className="grid grid-cols-4 gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleAdjustRest(-15)}
+                  className="min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-mono-num font-semibold text-slate-800 cursor-pointer"
+                >
+                  -15s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdjustRest(15)}
+                  className="min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-mono-num font-semibold text-slate-800 cursor-pointer"
+                >
+                  +15s
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    setRestTotalSeconds(15);
+                    setRestRemaining(15);
+                    setRestPaused(false);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-mono-num font-semibold text-rose-700 cursor-pointer"
+                >
+                  15s Myo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    unlockAudio();
+                    setRestPaused((p) => !p);
+                  }}
+                  className="min-h-[44px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-medium text-slate-800 flex items-center justify-center gap-1 cursor-pointer"
+                >
+                  {restPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                  {restPaused ? "Lanjut" : "Jeda"}
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  unlockAudio();
+                  setRestRemaining(0);
+                }}
+                className="w-full min-h-[46px] rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <SkipForward className="w-4 h-4" />
+                Lewati &amp; Lanjut Set Berikutnya
+              </button>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
       {/* Toolbar Asisten Sesi */}
       <div className="bg-slate-950 text-white rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="space-y-1">
@@ -251,18 +620,36 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <div className="px-3 py-2 rounded-xl bg-slate-900 border border-slate-800 text-xs font-mono-num">
             Durasi: <span className="text-white font-semibold">{formatTime(elapsedSec)}</span>
           </div>
 
           <button
             type="button"
-            onClick={() => setSoundEnabled((prev) => !prev)}
+            onClick={() => {
+              unlockAudio();
+              setSoundEnabled((prev) => {
+                const next = !prev;
+                if (next) {
+                  void playCueTone("set_logged");
+                }
+                return next;
+              });
+            }}
             className="min-h-[40px] min-w-[40px] px-3 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white flex items-center justify-center cursor-pointer"
             aria-label={soundEnabled ? "Matikan suara timer" : "Nyalakan suara timer"}
+            title={soundEnabled ? "Suara Aktif" : "Suara Mati"}
           >
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleTestSound}
+            className="px-3 py-2 min-h-[40px] rounded-xl bg-slate-900 border border-slate-800 text-xs font-medium text-slate-200 hover:text-white hover:bg-slate-800 cursor-pointer whitespace-nowrap"
+          >
+            Tes Suara
           </button>
 
           <button
@@ -284,8 +671,8 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
         </div>
       </div>
 
-      {/* Banner Timer Istirahat Otomatis */}
-      {restRemaining > 0 && (
+      {/* Bar Timer Minimalis Saat Popup Diperkecil */}
+      {restRemaining > 0 && !restModalOpen && (
         <div className="bg-rose-50 border border-rose-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center shrink-0">
@@ -293,7 +680,7 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
             </div>
             <div>
               <p className="text-xs font-medium text-rose-700">
-                Waktu Istirahat Antar Set — Siapkan Napas &amp; Pelat Berikutnya
+                Waktu Istirahat Antar Set Berjalan
               </p>
               <p className="text-2xl font-mono-num font-bold text-slate-950">
                 {formatTime(restRemaining)}
@@ -301,24 +688,35 @@ export const LiveWorkoutAssistant: React.FC<LiveWorkoutAssistantProps> = ({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => setRestRemaining((r) => Math.max(0, r - 15))}
+              onClick={() => setRestModalOpen(true)}
+              className="px-3 py-2 min-h-[40px] rounded-xl bg-white border border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-100 inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            >
+              <Maximize2 className="w-3.5 h-3.5" />
+              Buka Popup
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAdjustRest(-15)}
               className="px-3 py-2 min-h-[40px] rounded-xl bg-white border border-rose-200 text-xs font-mono-num font-semibold text-slate-800 hover:bg-rose-100 cursor-pointer"
             >
               -15s
             </button>
             <button
               type="button"
-              onClick={() => setRestRemaining((r) => r + 15)}
+              onClick={() => handleAdjustRest(15)}
               className="px-3 py-2 min-h-[40px] rounded-xl bg-white border border-rose-200 text-xs font-mono-num font-semibold text-slate-800 hover:bg-rose-100 cursor-pointer"
             >
               +15s
             </button>
             <button
               type="button"
-              onClick={() => setRestPaused((p) => !p)}
+              onClick={() => {
+                unlockAudio();
+                setRestPaused((p) => !p);
+              }}
               className="px-3 py-2 min-h-[40px] rounded-xl bg-white border border-rose-200 text-xs font-medium text-slate-800 hover:bg-rose-100 flex items-center gap-1 cursor-pointer"
             >
               {restPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
